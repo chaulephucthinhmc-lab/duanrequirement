@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Demo Cảm Biến Trọng Lượng - Có Số Lượng</title>
+    <style>
+        :root {
+            --app-bg: #111827;
+            --app-text: #f3f4f6;
+            --hardware-bg: #fdfbf7;
+            --primary: #3b82f6;
+            --success: #10b981;
+            --danger: #ef4444;
+        }
+        body {
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            background-color: #e5e7eb;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            gap: 30px;
+            justify-content: center;
+            align-items: flex-start;
+        }
+        .box {
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            width: 450px;
+        }
+        
+        /* Cột Phần cứng */
+        .hardware-box { background-color: var(--hardware-bg); border: 2px solid #d1d5db; }
+        .hardware-box h2 { color: #374151; margin-top: 0; font-size: 20px; border-bottom: 2px solid #e5e7eb; padding-bottom: 10px;}
+        .step-card { background: white; border: 1px solid #e5e7eb; padding: 15px; border-radius: 8px; margin-bottom: 15px; }
+        .step-title { font-weight: bold; color: #4b5563; margin-bottom: 10px; font-size: 14px;}
+        
+        /* Cột Phần mềm (App) */
+        .app-box { background-color: var(--app-bg); color: var(--app-text); border: 8px solid #374151; min-height: 550px; position: relative; }
+        .app-header { text-align: center; font-weight: bold; font-size: 18px; margin-bottom: 20px; color: var(--primary); }
+        .app-status { background: #1f2937; border-left: 4px solid var(--primary); padding: 15px; border-radius: 6px; font-family: monospace; font-size: 14px; margin-bottom: 20px; min-height: 80px; }
+        .log-line { margin: 5px 0; line-height: 1.4; }
+        .log-compare { color: #fbbf24; }
+        .log-success { color: var(--success); }
+        .log-error { color: var(--danger); font-weight: bold;}
+
+        /* Form & Button */
+        label { font-size: 13px; font-weight: bold; color: #4b5563; display: block; margin-bottom: 5px; }
+        select, input { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; box-sizing: border-box; margin-bottom: 10px; font-size: 15px; }
+        .row { display: flex; gap: 10px; }
+        .row > div { flex: 1; }
+        .row > div:nth-child(2) { flex: 0.4; } /* Cột số lượng nhỏ hơn */
+
+        button { width: 100%; padding: 12px; background-color: var(--primary); color: white; border: none; border-radius: 6px; font-size: 15px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        button:hover { opacity: 0.9; }
+        button:disabled { background-color: #9ca3af; cursor: not-allowed; }
+        
+        /* Giỏ hàng UI */
+        .cart-list { list-style: none; padding: 0; margin: 0; }
+        .cart-item { background: #1f2937; padding: 12px; margin-bottom: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center; border-left: 4px solid var(--success); font-size: 14px; }
+        .qty-badge { background: var(--primary); color: white; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+        
+        /* Animation Data Transfer */
+        .loading { display: inline-block; width: 15px; text-align: left; animation: dots 1.5s infinite steps(4); }
+        @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+    </style>
+</head>
+<body>
+
+    <div class="box hardware-box">
+        <h2>🛒 Khách Hàng & Xe Đẩy (Hardware)</h2>
+        
+        <div class="step-card">
+            <div class="step-title">Bước 1: Quét mã & Chọn số lượng</div>
+            <div class="row">
+                <div>
+                    <label>Sản phẩm:</label>
+                    <select id="product-select">
+                        <option value="none">-- Chọn sản phẩm --</option>
+                        <option value="SP01">Lon Nước Ngọt (330g/lon)</option>
+                        <option value="SP02">Hộp Sữa 1L (1000g/hộp)</option>
+                        <option value="SP03">Mì gói (75g/gói)</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Số lượng:</label>
+                    <input type="number" id="product-qty" value="1" min="1">
+                </div>
+            </div>
+            <button id="btn-scan" onclick="scanBarcode()">Quét mã vạch</button>
+        </div>
+
+        <div class="step-card" style="background-color: #fef3c7; border-color: #fde68a;">
+            <div class="step-title">Bước 2: Cảm biến dưới đáy giỏ đo trọng lượng</div>
+            <label>Tổng trọng lượng vật lý thả vào xe (gram):</label>
+            <input type="number" id="sensor-input" placeholder="Nhập số gram cảm biến đo được...">
+            <button id="btn-drop" onclick="sensorSendData()" disabled style="background-color: #d97706;">Mô phỏng thả đồ vào xe</button>
+        </div>
+    </div>
+
+    <div class="box app-box">
+        <div class="app-header">📱 SMART CART APP</div>
+        
+        <div class="app-status" id="app-terminal">
+            <div class="log-line">> App đang chờ kết nối...</div>
+        </div>
+
+        <h4 style="border-bottom: 1px solid #374151; padding-bottom: 10px; margin-top: 20px;">🛒 Giỏ hàng:</h4>
+        <ul class="cart-list" id="cart-items">
+            </ul>
+    </div>
+
+    <script>
+        // Database của App để tra cứu trọng lượng 1 ĐƠN VỊ sản phẩm
+        const APP_DB = {
+            "SP01": { name: "Lon Nước Ngọt", unitWeight: 330 },
+            "SP02": { name: "Hộp Sữa 1L", unitWeight: 1000 },
+            "SP03": { name: "Mì gói", unitWeight: 75 }
+        };
+
+        let expectedTotalWeight = 0;
+        let currentItem = null;
+        let currentQty = 1;
+        let cart = [];
+
+        // HÀM 1: App ghi nhận mã vạch, số lượng và tính tổng trọng lượng lý thuyết
+        function scanBarcode() {
+            const code = document.getElementById('product-select').value;
+            currentQty = parseInt(document.getElementById('product-qty').value);
+
+            if(code === "none") return alert("Vui lòng chọn sản phẩm!");
+            if(isNaN(currentQty) || currentQty < 1) return alert("Số lượng không hợp lệ!");
+
+            currentItem = APP_DB[code];
+            // Công thức: Trọng lượng kỳ vọng = Trọng lượng 1 món * Số lượng
+            expectedTotalWeight = currentItem.unitWeight * currentQty;
+
+            // Log lên App
+            const terminal = document.getElementById('app-terminal');
+            terminal.innerHTML = `
+                <div class="log-line">> Đã nhận lệnh: <b>${currentItem.name}</b> (Số lượng: ${currentQty})</div>
+                <div class="log-line">> Tổng lý thuyết: <b>${expectedTotalWeight}g</b> <span style="color:#9ca3af; font-size: 12px;">(${currentItem.unitWeight}g x ${currentQty})</span></div>
+                <div class="log-line log-compare">> Đang chờ dữ liệu từ cảm biến xe đẩy<span class="loading">...</span></div>
+            `;
+
+            // Mở khóa cảm biến, điền sẵn kết quả đúng để dễ test
+            document.getElementById('sensor-input').value = expectedTotalWeight;
+            
+            // Khóa UI bước 1
+            document.getElementById('btn-scan').disabled = true;
+            document.getElementById('product-select').disabled = true;
+            document.getElementById('product-qty').disabled = true;
+            
+            // Mở khóa UI bước 2
+            document.getElementById('btn-drop').disabled = false;
+        }
+
+        // HÀM 2: Cảm biến vật lý truyền data lên App
+        function sensorSendData() {
+            const actualWeight = parseFloat(document.getElementById('sensor-input').value);
+            if(isNaN(actualWeight)) return alert("Cảm biến chưa đọc được số cân!");
+
+            // Cảm biến gửi data, vô hiệu hóa nút
+            document.getElementById('btn-drop').disabled = true;
+            
+            const terminal = document.getElementById('app-terminal');
+            terminal.innerHTML += `<div class="log-line">> Nhận tín hiệu cảm biến: <b>${actualWeight}g</b></div>`;
+            terminal.innerHTML += `<div class="log-line">> App đang so sánh dữ liệu<span class="loading">...</span></div>`;
+
+            // App cần 1.5 giây để "suy nghĩ"
+            setTimeout(() => { appCompareLogic(actualWeight); }, 1500);
+        }
+
+        // HÀM 3: App thực hiện so sánh (Core Logic)
+        function appCompareLogic(actualWeight) {
+            const terminal = document.getElementById('app-terminal');
+            const diff = Math.abs(actualWeight - expectedTotalWeight);
+            
+            // Sai số cho phép nhân theo số lượng (Ví dụ: lệch vỏ hộp 15g/sản phẩm)
+            const TOLERANCE = 15 * currentQty; 
+
+            if (diff <= TOLERANCE) {
+                // HỢP LỆ
+                terminal.innerHTML += `
+                    <div class="log-line log-success">>> KẾT QUẢ: KHỚP! (Sai lệch ${diff}g nằm trong khoảng cho phép)</div>
+                    <div class="log-line log-success">>> Đã thêm ${currentQty} "${currentItem.name}" vào giỏ.</div>
+                `;
+                
+                // Thêm vào giỏ hàng
+                cart.push({
+                    name: currentItem.name,
+                    qty: currentQty,
+                    totalWeight: expectedTotalWeight
+                });
+                renderCart();
+                resetState();
+            } else {
+                // PHÁT HIỆN GIAN LẬN / SAI LỆCH
+                terminal.innerHTML += `
+                    <div class="log-line log-error">>> CẢNH BÁO: LỆCH TRỌNG LƯỢNG!</div>
+                    <div class="log-line log-error">>> Lý thuyết phải là: ${expectedTotalWeight}g | Thực tế cảm biến: ${actualWeight}g</div>
+                    <div class="log-line">> Khách hàng vui lòng kiểm tra lại số lượng đã bỏ vào xe!</div>
+                `;
+                // Cho phép khách hàng bỏ lại đúng đồ để pass
+                document.getElementById('btn-drop').disabled = false; 
+            }
+        }
+
+        function renderCart() {
+            const list = document.getElementById('cart-items');
+            list.innerHTML = "";
+            cart.forEach(item => {
+                list.innerHTML += `
+                    <li class="cart-item">
+                        <div>
+                            <span>${item.name}</span>
+                            <div style="color:#9ca3af; font-size: 12px; margin-top: 3px;">Tổng cân nặng: ${item.totalWeight}g</div>
+                        </div>
+                        <span class="qty-badge">x${item.qty}</span>
+                    </li>
+                `;
+            });
+        }
+
+        function resetState() {
+            setTimeout(() => {
+                document.getElementById('product-select').value = "none";
+                document.getElementById('product-qty').value = "1";
+                document.getElementById('sensor-input').value = "";
+                
+                // Mở khóa UI bước 1
+                document.getElementById('btn-scan').disabled = false;
+                document.getElementById('product-select').disabled = false;
+                document.getElementById('product-qty').disabled = false;
+                
+                document.getElementById('app-terminal').innerHTML = `<div class="log-line">> App đang chờ quét sản phẩm mới...</div>`;
+            }, 4000); // Chờ 4s để người dùng đọc kết quả rồi reset
+        }
+    </script>
+</body>
+</html>
